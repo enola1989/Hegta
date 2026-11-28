@@ -2,7 +2,7 @@ package com.example
 
 import android.app.Application
 
-class RayaCompanyApplication : Application() {
+class HegtaApplication : Application() {
   lateinit var appContainer: AppContainer
     private set
 

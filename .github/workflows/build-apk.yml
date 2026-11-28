@@ -23,18 +23,18 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: gradle
 
       - name: Set up Gradle
@@ -52,15 +52,18 @@ jobs:
             -keyalg RSA \
             -keysize 2048 \
             -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+            -dname "CN=Hegta Debug,O=Hegta,C=IR"
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug --stacktrace
 
       - name: Run unit tests
-        id: unit-tests
-        continue-on-error: true
         run: gradle --no-daemon testDebugUnitTest --stacktrace
+
+      - name: Verify APK package metadata
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='com.hegta.app'"
 
       - name: Prepare repository artifact
         run: |
@@ -68,10 +71,11 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk artifacts/Hegta-debug.apk
           sha256sum artifacts/Hegta-debug.apk > artifacts/Hegta-debug.apk.sha256
           {
+            echo "Application ID: com.hegta.app"
             echo "Build commit: ${GITHUB_SHA}"
             echo "Build run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-            echo "Variant: debug (debug-key signed)"
-            echo "Unit tests outcome: ${{ steps.unit-tests.outcome }}"
+            echo "Variant: debug (ephemeral CI debug key)"
+            echo "Unit tests outcome: passed"
           } > artifacts/BUILD-INFO.txt
 
       - name: Commit APK into repository
@@ -82,7 +86,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "APK is unchanged; no repository commit is needed."
           else
-            git commit -m "build: add Hegta debug APK [skip ci]"
+            git commit -m "build: publish verified Hegta debug APK [skip ci]"
             git push origin HEAD:main
           fi
 

@@ -48,7 +48,7 @@ class MainActivity : FragmentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
 
-    val container = (application as RayaCompanyApplication).appContainer
+    val container = (application as HegtaApplication).appContainer
     val canUseBiometric = container.biometricAuthHelper.isBiometricAvailable(this)
 
     setContent {
