@@ -1,4 +1,6 @@
-Build commit: 8eb27d9992a2970500c1594f185c6b6479e07b1a
-Build run: https://github.com/enola1989/Hegta/actions/runs/46194007784
-Variant: debug (debug-key signed)
-Unit tests outcome: failure
+Application ID: com.hegta.app
+Build commit: d2665a436c81144cbc7dc9eafbe2972ac5a74085
+Build run: https://github.com/enola1989/Hegta/actions/runs/46195514422
+Variant: debug (ephemeral CI debug key)
+JVM unit tests: passed (core:common, core:calendar)
+Robolectric suites: not run in this hosted build
