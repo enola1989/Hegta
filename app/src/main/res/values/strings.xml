@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Hegta</string>
+    <string name="app_subtitle">Multi-Company Management Suite</string>
+    <string name="cd_app_logo">Hegta App Logo</string>
+    <string name="cd_company_logo">Company Logo</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_lock_app">Lock App</string>
+    <string name="cd_switch_company">Switch Company</string>
+    <string name="cd_add_company">Create Company</string>
+</resources>

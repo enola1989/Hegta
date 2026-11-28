@@ -1,0 +1,6 @@
+{
+  "name": "Hegta",
+  "description": "Hegta: Offline multilingual multi-company enterprise management suite for Android tablets (projects, HR, equipment, documents, meetings, OKRs, risks, reports, and S Pen)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
