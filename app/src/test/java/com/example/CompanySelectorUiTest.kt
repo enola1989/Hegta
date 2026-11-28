@@ -38,7 +38,7 @@ class CompanySelectorUiTest {
     composeRule.waitUntil(timeoutMillis = 8000) {
       composeRule.onAllNodes(hasTestTag("enter_company_PRS-101")).fetchSemanticsNodes().isNotEmpty()
     }
-    composeRule.onNodeWithText("هلدینگ پارس").assertIsDisplayed()
+    composeRule.onNodeWithTag("company_card_PRS-101").assertIsDisplayed()
 
     // Enter isolated workspace
     composeRule.onNodeWithTag("enter_company_PRS-101").performScrollTo().performClick()
