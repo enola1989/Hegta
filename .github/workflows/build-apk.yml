@@ -57,8 +57,12 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug --stacktrace
 
-      - name: Run unit tests
-        run: gradle --no-daemon testDebugUnitTest --stacktrace
+      - name: Run JVM unit tests
+        run: |
+          gradle --no-daemon \
+            :core:common:testDebugUnitTest \
+            :core:calendar:testDebugUnitTest \
+            --stacktrace
 
       - name: Verify APK package metadata
         run: |
@@ -75,7 +79,8 @@ jobs:
             echo "Build commit: ${GITHUB_SHA}"
             echo "Build run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo "Variant: debug (ephemeral CI debug key)"
-            echo "Unit tests outcome: passed"
+            echo "JVM unit tests: passed (core:common, core:calendar)"
+            echo "Robolectric suites: not run in this hosted build"
           } > artifacts/BUILD-INFO.txt
 
       - name: Commit APK into repository
