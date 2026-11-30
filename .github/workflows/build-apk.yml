@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: hegta-apk-${{ github.ref }}
@@ -23,10 +24,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -38,7 +39,7 @@ jobs:
           cache: gradle
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
 
@@ -64,10 +65,33 @@ jobs:
             :core:calendar:test \
             --stacktrace
 
-      - name: Verify APK package metadata
+      - name: Verify APK signature, alignment and package metadata
+        shell: bash
         run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='com.hegta.app'"
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/hegta-badging.txt
+          grep -F "package: name='com.hegta.app'" /tmp/hegta-badging.txt
+          grep -F "sdkVersion:'24'" /tmp/hegta-badging.txt
+
+      - name: Install and launch APK on Android 16 emulator
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell monkey -p com.hegta.app -c android.intent.category.LAUNCHER 1
+            sleep 5
+            adb shell pidof com.hegta.app
 
       - name: Prepare repository artifact
         run: |
@@ -79,6 +103,10 @@ jobs:
             echo "Build commit: ${GITHUB_SHA}"
             echo "Build run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo "Variant: debug (ephemeral CI debug key)"
+            echo "APK signature: verified"
+            echo "APK alignment: verified"
+            echo "Android 16 emulator install: passed"
+            echo "Android 16 emulator launch: passed"
             echo "JVM unit tests: passed (core:common, core:calendar)"
             echo "Robolectric suites: not run in this hosted build"
           } > artifacts/BUILD-INFO.txt
@@ -91,12 +119,12 @@ jobs:
           if git diff --cached --quiet; then
             echo "APK is unchanged; no repository commit is needed."
           else
-            git commit -m "build: publish verified Hegta debug APK [skip ci]"
+            git commit -m "build: publish install-tested Hegta debug APK [skip ci]"
             git push origin HEAD:main
           fi
 
       - name: Upload APK as workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Hegta-debug-apk
           path: |
