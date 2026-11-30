@@ -28,6 +28,7 @@ import com.example.core.model.Department
 import com.example.core.model.PersonDetailBundle
 import com.example.core.model.PersonItem
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
 import com.example.core.model.SkillItem
 import com.example.core.model.StoredFileMetadata
 import com.example.core.model.TaskItem
@@ -58,6 +59,7 @@ data class ResourcesWorkspaceState(
   val skills: List<SkillItem>,
   val assets: List<AssetItem>,
   val assetCategories: List<AssetCategoryItem>,
+  val projectMembersByProjectId: Map<String, List<ProjectMemberItem>> = emptyMap(),
 )
 
 private data class CompanyContextSubState(
@@ -65,6 +67,7 @@ private data class CompanyContextSubState(
   val departments: List<Department>,
   val projects: List<ProjectItem>,
   val tasks: List<TaskItem>,
+  val projectMembersByProjectId: Map<String, List<ProjectMemberItem>>,
 )
 
 private data class PeopleAndAssetSubState(
@@ -128,12 +131,14 @@ class PeopleAndAssetsViewModel(
           workspaceRepository.observeDepartments(companyId),
           projectRepository.observeProjects(companyId),
           projectRepository.observeAllTasks(companyId),
-        ) { cal, depts, projects, tasks ->
+          projectRepository.observeAllProjectMembersByProject(companyId),
+        ) { cal, depts, projects, tasks, projectMembersByProjectId ->
           CompanyContextSubState(
             calendarSystem = cal?.calendarSystem ?: session.context.defaultCalendar,
             departments = depts,
             projects = projects,
             tasks = tasks,
+            projectMembersByProjectId = projectMembersByProjectId,
           )
         }
 
@@ -162,6 +167,7 @@ class PeopleAndAssetsViewModel(
             skills = resPart.skills,
             assets = resPart.assets,
             assetCategories = resPart.categories,
+            projectMembersByProjectId = compPart.projectMembersByProjectId,
           ) as ResourcesWorkspaceState?
         }.catch { emit(null) }
       }

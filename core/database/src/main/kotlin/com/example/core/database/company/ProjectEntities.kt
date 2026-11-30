@@ -72,6 +72,27 @@ data class ProjectMemberEntity(
 )
 
 @Entity(
+  tableName = "project_roles",
+  foreignKeys = [
+    ForeignKey(
+      entity = ProjectEntity::class,
+      parentColumns = ["id"],
+      childColumns = ["project_id"],
+      onDelete = ForeignKey.CASCADE,
+    ),
+  ],
+  indices = [
+    Index(value = ["project_id", "title"], unique = true),
+  ],
+)
+data class ProjectRoleEntity(
+  @PrimaryKey val id: String,
+  @ColumnInfo(name = "project_id") val projectId: String,
+  val title: String,
+  @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+@Entity(
   tableName = "phases",
   foreignKeys = [
     ForeignKey(
@@ -307,6 +328,7 @@ data class TaskAssigneeEntity(
   @ColumnInfo(name = "person_id") val personId: String,
   @ColumnInfo(name = "assignee_label") val assigneeLabel: String,
   @ColumnInfo(name = "role_type") val roleType: String = "EXECUTOR",
+  @ColumnInfo(name = "project_role_title", defaultValue = "") val projectRoleTitle: String = "",
   @ColumnInfo(name = "created_at") val createdAt: Long,
 )
 

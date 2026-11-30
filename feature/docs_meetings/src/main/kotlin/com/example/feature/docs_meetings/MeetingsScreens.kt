@@ -79,6 +79,8 @@ import com.example.core.model.MeetingItem
 import com.example.core.model.MeetingStatus
 import com.example.core.model.PersonItem
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
+import com.example.core.model.ProjectRoleItem
 import com.example.core.model.StoredFileMetadata
 
 @Composable
@@ -199,6 +201,8 @@ fun MeetingsManagementPane(
         calendarSystem = workspace.calendarSystem,
         people = workspace.people,
         projects = workspace.projects,
+        projectMembers = detail.meeting.projectId?.let { workspace.projectMembersByProjectId[it] }.orEmpty(),
+        projectRoles = detail.meeting.projectId?.let { workspace.projectRolesByProjectId[it] }.orEmpty(),
         showBackButton = !isWide,
         onBack = { viewModel.selectMeeting(null) },
         onEdit = { editingMeeting = detail.meeting },
@@ -220,6 +224,7 @@ fun MeetingsManagementPane(
       calendarSystem = workspace.calendarSystem,
       projects = workspace.projects,
       people = workspace.people,
+      projectMembersByProjectId = workspace.projectMembersByProjectId,
       onDismiss = {
         showCreateDialog = false
         editingMeeting = null
@@ -299,6 +304,8 @@ private fun MeetingDetailPane(
   calendarSystem: CalendarSystemType,
   people: List<PersonItem>,
   projects: List<ProjectItem>,
+  projectMembers: List<ProjectMemberItem> = emptyList(),
+  projectRoles: List<ProjectRoleItem> = emptyList(),
   showBackButton: Boolean,
   onBack: () -> Unit,
   onEdit: () -> Unit,
@@ -758,6 +765,8 @@ private fun MeetingDetailPane(
   if (showAttendeeDialog) {
     MeetingAttendeeDialog(
       people = people,
+      projectMembers = projectMembers,
+      projectRoles = projectRoles,
       onDismiss = { showAttendeeDialog = false },
       onSave = { personId, label, role, st ->
         viewModel.addMeetingAttendee(companyId, meeting.id, personId, label, role, st) {
@@ -773,6 +782,7 @@ private fun MeetingDetailPane(
       initial = editingDecision,
       calendarSystem = calendarSystem,
       people = people,
+      projectMembers = projectMembers,
       onDismiss = {
         showDecisionDialog = false
         editingDecision = null

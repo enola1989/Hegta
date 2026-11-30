@@ -61,6 +61,8 @@ import com.example.core.designsystem.RayaSpacing
 import com.example.core.designsystem.StatusBadge
 import com.example.core.designsystem.formatAppDigits
 import com.example.core.model.CalendarSystemType
+import com.example.core.model.ProjectMemberItem
+import com.example.core.model.ProjectRoleItem
 import com.example.core.model.SubtaskItem
 import com.example.core.model.TaskAssigneeRole
 import com.example.core.model.TaskDependencyType
@@ -86,7 +88,7 @@ fun TaskDetailPane(
     delivered: String,
     isApproved: Boolean,
   ) -> Unit,
-  onAddAssignee: (String, TaskAssigneeRole) -> Unit,
+  onAddAssignee: (String, TaskAssigneeRole, String) -> Unit,
   onRemoveAssignee: (String) -> Unit,
   onSaveSubtask: (SaveSubtaskInput) -> Unit,
   onToggleSubtask: (String) -> Unit,
@@ -98,6 +100,9 @@ fun TaskDetailPane(
   onDeleteChecklist: (String) -> Unit,
   onAddTimeEntry: (worker: String, dateIso: String, minutes: Int, note: String) -> Unit,
   onDeleteTimeEntry: (String) -> Unit,
+  projectMembers: List<ProjectMemberItem> = emptyList(),
+  projectRoles: List<ProjectRoleItem> = emptyList(),
+  knownPeople: List<String> = emptyList(),
   modifier: Modifier = Modifier,
 ) {
   val task = bundle.task
@@ -116,6 +121,7 @@ fun TaskDetailPane(
 
   var newAssigneeName by rememberSaveable(task.id) { mutableStateOf("") }
   var newAssigneeRole by rememberSaveable(task.id) { mutableStateOf(TaskAssigneeRole.EXECUTOR) }
+  var newProjectRoleTitle by rememberSaveable(task.id) { mutableStateOf("") }
   var newChecklistText by rememberSaveable(task.id) { mutableStateOf("") }
   var timeMinutesText by rememberSaveable(task.id) { mutableStateOf("60") }
   var timeWorkerText by rememberSaveable(task.id) { mutableStateOf(task.accountableLabel) }
@@ -257,14 +263,57 @@ fun TaskDetailPane(
             verticalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
           ) {
             bundle.assignees.forEach { a ->
+              val roleLabel = a.projectRoleTitle.ifBlank { a.roleType.persianLabel }
               FilterChip(
                 selected = true,
                 onClick = { onRemoveAssignee(a.id) },
-                label = { Text("${a.assigneeLabel} (${a.roleType.persianLabel}) ×") },
+                label = { Text("${a.assigneeLabel} ($roleLabel) ×") },
+                modifier = Modifier.testTag("assigned_chip_${a.assigneeLabel}"),
               )
             }
           }
         }
+        ProjectMemberQuickPicker(
+          projectMembers = projectMembers,
+          fallbackKnownPeople = knownPeople,
+          selectedNames = setOf(newAssigneeName.trim()).filter { it.isNotEmpty() }.toSet(),
+          tagPrefix = "task_detail_assignee_member",
+          onSelectName = { picked ->
+            newAssigneeName = picked
+            val memberRole = projectMembers.firstOrNull {
+              it.memberLabel.equals(picked, ignoreCase = true)
+            }?.roleTitle.orEmpty()
+            if (memberRole.isNotBlank()) {
+              newProjectRoleTitle = memberRole
+            }
+          },
+        )
+        if (projectRoles.isNotEmpty()) {
+          Text("نقش در پروژه (برای این فرد):", style = MaterialTheme.typography.labelSmall)
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            projectRoles.forEach { role ->
+              val isRoleSelected = newProjectRoleTitle.trim().equals(role.title, ignoreCase = true)
+              FilterChip(
+                selected = isRoleSelected,
+                onClick = {
+                  newProjectRoleTitle = if (isRoleSelected) "" else role.title
+                },
+                label = { Text(role.title) },
+                modifier = Modifier.testTag("assignee_role_chip_${role.title}"),
+              )
+            }
+          }
+        }
+        OutlinedTextField(
+          value = newProjectRoleTitle,
+          onValueChange = { newProjectRoleTitle = it },
+          label = { Text("نقش فرد در پروژه (اختیاری)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("assignee_project_role_input"),
+        )
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
@@ -291,8 +340,9 @@ fun TaskDetailPane(
           Button(
             onClick = {
               if (newAssigneeName.isNotBlank()) {
-                onAddAssignee(newAssigneeName, newAssigneeRole)
+                onAddAssignee(newAssigneeName, newAssigneeRole, newProjectRoleTitle)
                 newAssigneeName = ""
+                newProjectRoleTitle = ""
               }
             },
             modifier = Modifier.minimumInteractiveComponentSize().testTag("add_assignee_button"),
@@ -553,6 +603,13 @@ fun TaskDetailPane(
             }
           }
         }
+        ProjectMemberQuickPicker(
+          projectMembers = projectMembers,
+          fallbackKnownPeople = knownPeople,
+          selectedNames = setOf(timeWorkerText.trim()).filter { it.isNotEmpty() }.toSet(),
+          tagPrefix = "time_worker_member",
+          onSelectName = { timeWorkerText = it },
+        )
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
@@ -665,7 +722,7 @@ fun TaskDetailPane(
       }
     }
 
-    Spacer(Modifier.height(RayaSpacing.lg))
+    Spacer(Modifier.height(84.dp))
   }
 
   if (showAddSubtaskDialog) {
@@ -674,6 +731,8 @@ fun TaskDetailPane(
       parentSubtaskId = subtaskParentId,
       existingSubtasks = orderedSubtasks,
       calendarSystem = calendarSystem,
+      projectMembers = projectMembers,
+      knownPeople = knownPeople,
       onDismiss = { showAddSubtaskDialog = false },
       onSave = { input ->
         onSaveSubtask(input)

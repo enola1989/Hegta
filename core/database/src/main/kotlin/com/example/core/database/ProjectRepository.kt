@@ -12,6 +12,7 @@ import com.example.core.database.company.CompanyDatabase
 import com.example.core.database.company.PhaseEntity
 import com.example.core.database.company.ProjectEntity
 import com.example.core.database.company.ProjectMemberEntity
+import com.example.core.database.company.ProjectRoleEntity
 import com.example.core.database.company.SubtaskEntity
 import com.example.core.database.company.TaskAssigneeEntity
 import com.example.core.database.company.TaskChecklistEntity
@@ -24,7 +25,9 @@ import com.example.core.model.PhaseItem
 import com.example.core.model.ProgressCalculationMode
 import com.example.core.model.ProjectDetailBundle
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
 import com.example.core.model.ProjectPriority
+import com.example.core.model.ProjectRoleItem
 import com.example.core.model.ProjectStatus
 import com.example.core.model.SubtaskItem
 import com.example.core.model.TaskAssigneeRole
@@ -178,15 +181,34 @@ class ProjectRepository(
     }
     return combine(
       baseFlow,
+      db.projectRoleDao().observeByProject(projectId),
       db.assetDao().observeByProject(projectId),
       db.documentDao().observeByProject(projectId),
       db.meetingDao().observeByProject(projectId),
-    ) { bundle, assets, docs, meetings ->
+    ) { bundle, roles, assets, docs, meetings ->
       bundle?.copy(
+        roles = roles.map { it.toDomain() },
         assignedAssets = assets.map { it.toDomain() },
         relatedDocuments = docs.map { it.toDomain(bundle.project.name) },
         relatedMeetings = meetings.map { it.toDomain(bundle.project.name) },
       )
+    }
+  }
+
+  fun observeAllProjectMembersByProject(companyId: String): Flow<Map<String, List<ProjectMemberItem>>> {
+    val (_, db) = sessionManager.requireActiveDatabase(companyId)
+    return db.projectMemberDao().observeAll().map { list ->
+      list.map { it.toDomain() }
+        .sortedBy { it.memberLabel }
+        .groupBy { it.projectId }
+    }
+  }
+
+  fun observeAllProjectRolesByProject(companyId: String): Flow<Map<String, List<ProjectRoleItem>>> {
+    val (_, db) = sessionManager.requireActiveDatabase(companyId)
+    return db.projectRoleDao().observeAll().map { list ->
+      list.map { it.toDomain() }
+        .groupBy { it.projectId }
     }
   }
 
@@ -443,30 +465,101 @@ class ProjectRepository(
     memberLabel: String,
     roleTitle: String,
     allocationPercent: Int = 100,
+    personId: String? = null,
   ): AppResult<Unit> = withContext(dispatchers.io) {
     try {
       val cleanName = memberLabel.trim()
       if (cleanName.isBlank()) return@withContext AppResult.Error("نام عضو پروژه الزامی است")
       val (_, db) = sessionManager.requireActiveDatabase(companyId)
       val now = System.currentTimeMillis()
-      db.projectMemberDao().upsert(
-        ProjectMemberEntity(
-          id = UuidGenerator.newId(),
-          projectId = projectId,
-          personId = personKeyForLabel(cleanName),
-          memberLabel = cleanName,
-          roleTitle = roleTitle.trim().ifBlank { "عضو پروژه" },
-          allocationPercent = allocationPercent.coerceIn(5, 100),
-          joinedDateIso = LocalDate.now().toString(),
-          createdAt = now,
-          updatedAt = now,
-        ),
-      )
+      val cleanRole = roleTitle.trim().ifBlank { "عضو پروژه" }
+      db.withTransaction {
+        val resolvedPersonId = personId?.takeIf { it.isNotBlank() }
+          ?: db.personDao().getAllActive()
+            .firstOrNull { it.fullName.trim().equals(cleanName, ignoreCase = true) }
+            ?.id
+          ?: personKeyForLabel(cleanName)
+        val existingMember = db.projectMemberDao().getByProject(projectId).firstOrNull {
+          it.personId == resolvedPersonId || it.memberLabel.trim().equals(cleanName, ignoreCase = true)
+        }
+        db.projectMemberDao().upsert(
+          ProjectMemberEntity(
+            id = existingMember?.id ?: UuidGenerator.newId(),
+            projectId = projectId,
+            personId = resolvedPersonId,
+            memberLabel = cleanName,
+            roleTitle = cleanRole,
+            allocationPercent = allocationPercent.coerceIn(5, 100),
+            joinedDateIso = existingMember?.joinedDateIso ?: LocalDate.now().toString(),
+            createdAt = existingMember?.createdAt ?: now,
+            updatedAt = now,
+          ),
+        )
+        ensureProjectRoleLocked(db, projectId, cleanRole, now)
+      }
       AppResult.Success(Unit)
     } catch (e: Exception) {
       AppResult.Error("خطا در ثبت عضو پروژه", e)
     }
   }
+
+  suspend fun updateProjectMember(
+    companyId: String,
+    memberId: String,
+    roleTitle: String,
+    allocationPercent: Int,
+  ): AppResult<Unit> = withContext(dispatchers.io) {
+    try {
+      val (_, db) = sessionManager.requireActiveDatabase(companyId)
+      val now = System.currentTimeMillis()
+      val cleanRole = roleTitle.trim().ifBlank { "عضو پروژه" }
+      db.withTransaction {
+        val existing = db.projectMemberDao().getById(memberId)
+          ?: throw IllegalStateException("عضو پروژه یافت نشد")
+        db.projectMemberDao().upsert(
+          existing.copy(
+            roleTitle = cleanRole,
+            allocationPercent = allocationPercent.coerceIn(5, 100),
+            updatedAt = now,
+          ),
+        )
+        ensureProjectRoleLocked(db, existing.projectId, cleanRole, now)
+      }
+      AppResult.Success(Unit)
+    } catch (e: Exception) {
+      AppResult.Error(e.message ?: "خطا در ویرایش نقش عضو پروژه", e)
+    }
+  }
+
+  suspend fun saveProjectRole(
+    companyId: String,
+    projectId: String,
+    title: String,
+  ): AppResult<ProjectRoleItem> = withContext(dispatchers.io) {
+    try {
+      val clean = title.trim()
+      if (clean.isBlank()) return@withContext AppResult.Error("عنوان نقش الزامی است")
+      val (_, db) = sessionManager.requireActiveDatabase(companyId)
+      val now = System.currentTimeMillis()
+      val saved = db.withTransaction {
+        ensureProjectRoleLocked(db, projectId, clean, now)
+      } ?: throw IllegalStateException("خطا در ثبت نقش پروژه")
+      AppResult.Success(saved.toDomain())
+    } catch (e: Exception) {
+      AppResult.Error(e.message ?: "خطا در ثبت نقش پروژه", e)
+    }
+  }
+
+  suspend fun deleteProjectRole(companyId: String, roleId: String): AppResult<Unit> =
+    withContext(dispatchers.io) {
+      try {
+        val (_, db) = sessionManager.requireActiveDatabase(companyId)
+        db.projectRoleDao().deleteById(roleId)
+        AppResult.Success(Unit)
+      } catch (e: Exception) {
+        AppResult.Error("خطا در حذف نقش پروژه", e)
+      }
+    }
 
   suspend fun removeProjectMember(companyId: String, memberId: String): AppResult<Unit> =
     withContext(dispatchers.io) {
@@ -751,7 +844,11 @@ class ProjectRepository(
             )
           }
 
-          // Replace executor list atomically
+          // Replace executor list atomically while preserving assigned project roles when available
+          val existingAssigneesByLabel = db.taskAssigneeDao().getByTask(targetId)
+            .associateBy { it.assigneeLabel.trim().lowercase() }
+          val projectMembersByLabel = db.projectMemberDao().getByProject(input.projectId)
+            .associateBy { it.memberLabel.trim().lowercase() }
           db.taskAssigneeDao().deleteAllForTask(targetId)
           val distinctExecutors = input.executorNames
             .map { it.trim() }
@@ -760,12 +857,17 @@ class ProjectRepository(
           if (distinctExecutors.isNotEmpty()) {
             db.taskAssigneeDao().insertAll(
               distinctExecutors.map { label ->
+                val lower = label.lowercase()
+                val member = projectMembersByLabel[lower]
+                val existingRole = existingAssigneesByLabel[lower]?.projectRoleTitle.orEmpty()
+                val resolvedProjectRole = existingRole.ifBlank { member?.roleTitle.orEmpty() }
                 TaskAssigneeEntity(
                   id = UuidGenerator.newId(),
                   taskId = targetId,
-                  personId = personKeyForLabel(label),
+                  personId = member?.personId ?: personKeyForLabel(label),
                   assigneeLabel = label,
-                  roleType = TaskAssigneeRole.EXECUTOR.name,
+                  roleType = existingAssigneesByLabel[lower]?.roleType ?: TaskAssigneeRole.EXECUTOR.name,
+                  projectRoleTitle = resolvedProjectRole,
                   createdAt = now,
                 )
               },
@@ -870,21 +972,36 @@ class ProjectRepository(
     taskId: String,
     personLabel: String,
     role: TaskAssigneeRole,
+    projectRoleTitle: String = "",
   ): AppResult<Unit> = withContext(dispatchers.io) {
     try {
       val clean = personLabel.trim()
       if (clean.isBlank()) return@withContext AppResult.Error("نام مجری/همکار الزامی است")
       val (_, db) = sessionManager.requireActiveDatabase(companyId)
-      db.taskAssigneeDao().upsert(
-        TaskAssigneeEntity(
-          id = UuidGenerator.newId(),
-          taskId = taskId,
-          personId = personKeyForLabel(clean),
-          assigneeLabel = clean,
-          roleType = role.name,
-          createdAt = System.currentTimeMillis(),
-        ),
-      )
+      val now = System.currentTimeMillis()
+      val cleanProjectRole = projectRoleTitle.trim()
+      db.withTransaction {
+        val task = db.taskDao().getById(taskId)
+        val matchingMember = task?.let { t ->
+          db.projectMemberDao().getByProject(t.projectId)
+            .firstOrNull { it.memberLabel.trim().equals(clean, ignoreCase = true) }
+        }
+        val finalProjectRole = cleanProjectRole.ifBlank { matchingMember?.roleTitle.orEmpty() }
+        if (task != null && finalProjectRole.isNotBlank()) {
+          ensureProjectRoleLocked(db, task.projectId, finalProjectRole, now)
+        }
+        db.taskAssigneeDao().upsert(
+          TaskAssigneeEntity(
+            id = UuidGenerator.newId(),
+            taskId = taskId,
+            personId = matchingMember?.personId ?: personKeyForLabel(clean),
+            assigneeLabel = clean,
+            roleType = role.name,
+            projectRoleTitle = finalProjectRole,
+            createdAt = now,
+          ),
+        )
+      }
       AppResult.Success(Unit)
     } catch (e: Exception) {
       AppResult.Error("خطا در افزودن مجری وظیفه", e)
@@ -1257,6 +1374,29 @@ class ProjectRepository(
       db.phaseDao().updateProgress(phaseId, p, now)
     }
     db.projectDao().updateProgress(projectId, result.projectProgressPercent, now)
+  }
+
+  private suspend fun ensureProjectRoleLocked(
+    db: CompanyDatabase,
+    projectId: String,
+    rawTitle: String,
+    now: Long,
+  ): ProjectRoleEntity? {
+    val clean = rawTitle.trim()
+    if (clean.isBlank()) return null
+    val existing = db.projectRoleDao().getByProject(projectId)
+      .firstOrNull { it.title.trim().equals(clean, ignoreCase = true) }
+    if (existing != null) return existing
+    val entity = ProjectRoleEntity(
+      id = UuidGenerator.newId(),
+      projectId = projectId,
+      title = clean,
+      createdAt = now,
+    )
+    db.projectRoleDao().insertIgnore(entity)
+    return db.projectRoleDao().getByProject(projectId)
+      .firstOrNull { it.title.trim().equals(clean, ignoreCase = true) }
+      ?: entity
   }
 
   private fun personKeyForLabel(label: String): String =

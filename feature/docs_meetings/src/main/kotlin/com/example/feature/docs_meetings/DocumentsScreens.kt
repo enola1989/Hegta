@@ -212,6 +212,7 @@ fun DocumentsManagementPane(
       calendarSystem = workspace.calendarSystem,
       projects = workspace.projects,
       people = workspace.people,
+      projectMembersByProjectId = workspace.projectMembersByProjectId,
       onDismiss = {
         showCreateDialog = false
         editingDocument = null

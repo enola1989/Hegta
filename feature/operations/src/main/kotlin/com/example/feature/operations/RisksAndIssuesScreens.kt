@@ -70,6 +70,7 @@ import com.example.core.model.IssueSeverity
 import com.example.core.model.IssueStatus
 import com.example.core.model.PersonItem
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
 import com.example.core.model.RiskItem
 import com.example.core.model.RiskLevel
 import com.example.core.model.RiskStatus
@@ -392,6 +393,7 @@ fun RisksAndIssuesPane(
       initial = editingRisk,
       projects = workspace.projects,
       people = workspace.people,
+      projectMembersByProjectId = workspace.projectMembersByProjectId,
       onDismiss = {
         showRiskDialog = false
         editingRisk = null
@@ -410,6 +412,7 @@ fun RisksAndIssuesPane(
       initial = editingIssue,
       projects = workspace.projects,
       people = workspace.people,
+      projectMembersByProjectId = workspace.projectMembersByProjectId,
       onDismiss = {
         showIssueDialog = false
         editingIssue = null
@@ -448,10 +451,12 @@ fun RisksAndIssuesPane(
   }
 
   if (actionTargetRisk != null || actionTargetIssue != null) {
+    val linkedProjectId = actionTargetRisk?.projectId ?: actionTargetIssue?.projectId
     CorrectiveActionDialog(
       riskId = actionTargetRisk?.id,
       issueId = actionTargetIssue?.id,
       people = workspace.people,
+      projectMembers = linkedProjectId?.let { workspace.projectMembersByProjectId[it] }.orEmpty(),
       onDismiss = {
         actionTargetRisk = null
         actionTargetIssue = null
@@ -540,6 +545,7 @@ private fun RiskEditorDialog(
   initial: RiskItem?,
   projects: List<ProjectItem>,
   people: List<PersonItem>,
+  projectMembersByProjectId: Map<String, List<ProjectMemberItem>> = emptyMap(),
   onDismiss: () -> Unit,
   onSave: (SaveRiskInput) -> Unit,
 ) {
@@ -609,6 +615,34 @@ private fun RiskEditorDialog(
                 selected = projectId == p.id,
                 onClick = { projectId = p.id },
                 label = { Text(p.name) },
+              )
+            }
+          }
+        }
+        val scopedMembers = projectId?.let { projectMembersByProjectId[it] }.orEmpty()
+        if (scopedMembers.isNotEmpty()) {
+          Text(
+            text = "انتخاب از اعضای همین پروژه:",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+          ) {
+            scopedMembers.forEach { member ->
+              val matchedPerson = people.firstOrNull {
+                (member.personId != null && it.id == member.personId) ||
+                  it.fullName.equals(member.memberLabel, ignoreCase = true)
+              }
+              val roleSuffix = member.roleTitle.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+              FilterChip(
+                selected = ownerLabel.trim().equals(member.memberLabel, ignoreCase = true),
+                onClick = {
+                  ownerPersonId = matchedPerson?.id
+                  ownerLabel = member.memberLabel
+                },
+                label = { Text("${member.memberLabel}$roleSuffix") },
               )
             }
           }
@@ -693,6 +727,7 @@ private fun IssueEditorDialog(
   initial: IssueItem?,
   projects: List<ProjectItem>,
   people: List<PersonItem>,
+  projectMembersByProjectId: Map<String, List<ProjectMemberItem>> = emptyMap(),
   onDismiss: () -> Unit,
   onSave: (SaveIssueInput) -> Unit,
 ) {
@@ -761,6 +796,34 @@ private fun IssueEditorDialog(
             }
           }
         }
+        val scopedMembers = projectId?.let { projectMembersByProjectId[it] }.orEmpty()
+        if (scopedMembers.isNotEmpty()) {
+          Text(
+            text = "انتخاب از اعضای همین پروژه:",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+          ) {
+            scopedMembers.forEach { member ->
+              val matchedPerson = people.firstOrNull {
+                (member.personId != null && it.id == member.personId) ||
+                  it.fullName.equals(member.memberLabel, ignoreCase = true)
+              }
+              val roleSuffix = member.roleTitle.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+              FilterChip(
+                selected = ownerLabel.trim().equals(member.memberLabel, ignoreCase = true),
+                onClick = {
+                  ownerPersonId = matchedPerson?.id
+                  ownerLabel = member.memberLabel
+                },
+                label = { Text("${member.memberLabel}$roleSuffix") },
+              )
+            }
+          }
+        }
         if (people.isNotEmpty()) {
           Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -821,6 +884,7 @@ private fun CorrectiveActionDialog(
   riskId: String?,
   issueId: String?,
   people: List<PersonItem>,
+  projectMembers: List<ProjectMemberItem> = emptyList(),
   onDismiss: () -> Unit,
   onSave: (SaveCorrectiveActionInput) -> Unit,
 ) {
@@ -842,6 +906,33 @@ private fun CorrectiveActionDialog(
           singleLine = true,
           modifier = Modifier.fillMaxWidth(),
         )
+        if (projectMembers.isNotEmpty()) {
+          Text(
+            text = "انتخاب از اعضای همین پروژه:",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+          ) {
+            projectMembers.forEach { member ->
+              val matchedPerson = people.firstOrNull {
+                (member.personId != null && it.id == member.personId) ||
+                  it.fullName.equals(member.memberLabel, ignoreCase = true)
+              }
+              val roleSuffix = member.roleTitle.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+              FilterChip(
+                selected = responsibleLabel.trim().equals(member.memberLabel, ignoreCase = true),
+                onClick = {
+                  responsiblePersonId = matchedPerson?.id
+                  responsibleLabel = member.memberLabel
+                },
+                label = { Text("${member.memberLabel}$roleSuffix") },
+              )
+            }
+          }
+        }
         if (people.isNotEmpty()) {
           Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),

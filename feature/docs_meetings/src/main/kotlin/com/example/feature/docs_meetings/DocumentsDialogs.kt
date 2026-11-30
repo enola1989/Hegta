@@ -29,6 +29,7 @@ import com.example.core.model.DocumentItem
 import com.example.core.model.DocumentType
 import com.example.core.model.PersonItem
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
 import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -38,6 +39,7 @@ fun DocumentEditorDialog(
   calendarSystem: CalendarSystemType,
   projects: List<ProjectItem>,
   people: List<PersonItem>,
+  projectMembersByProjectId: Map<String, List<ProjectMemberItem>> = emptyMap(),
   onDismiss: () -> Unit,
   onSave: (SaveDocumentInput) -> Unit,
 ) {
@@ -154,6 +156,39 @@ fun DocumentEditorDialog(
                 selected = projectId == proj.id,
                 onClick = { projectId = proj.id },
                 label = { Text(proj.name) },
+              )
+            }
+          }
+        }
+
+        val scopedMembers = projectId?.let { projectMembersByProjectId[it] }.orEmpty()
+        if (scopedMembers.isNotEmpty()) {
+          Text(
+            text = "انتخاب مخاطب / عضو از همین پروژه:",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+          ) {
+            scopedMembers.forEach { member ->
+              val matchedPerson = people.firstOrNull {
+                (member.personId != null && it.id == member.personId) ||
+                  it.fullName.equals(member.memberLabel, ignoreCase = true)
+              }
+              val roleSuffix = member.roleTitle.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+              val isSelected = (matchedPerson != null && relatedPersonId == matchedPerson.id) ||
+                recipient.trim().equals(member.memberLabel, ignoreCase = true)
+              FilterChip(
+                selected = isSelected,
+                onClick = {
+                  relatedPersonId = matchedPerson?.id
+                  if (recipient.isBlank() || matchedPerson == null) {
+                    recipient = member.memberLabel
+                  }
+                },
+                label = { Text("${member.memberLabel}$roleSuffix") },
               )
             }
           }

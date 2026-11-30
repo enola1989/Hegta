@@ -259,6 +259,7 @@ fun ProjectsPortfolioScreen(
       calendarSystem = state.calendarSystem,
       defaultCalendarId = state.defaultCalendarId,
       knownPeople = state.knownPeople,
+      projectMembers = editingProject?.let { state.projectMembersByProjectId[it.id].orEmpty() }.orEmpty(),
       onDismiss = {
         showCreateDialog = false
         editingProject = null

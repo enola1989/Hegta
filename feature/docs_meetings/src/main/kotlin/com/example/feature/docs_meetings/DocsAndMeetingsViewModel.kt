@@ -26,6 +26,8 @@ import com.example.core.model.MeetingItem
 import com.example.core.model.MeetingStatus
 import com.example.core.model.PersonItem
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
+import com.example.core.model.ProjectRoleItem
 import com.example.core.model.StoredFileMetadata
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +54,8 @@ data class DocsMeetingsWorkspaceState(
   val people: List<PersonItem>,
   val documents: List<DocumentItem>,
   val meetings: List<MeetingItem>,
+  val projectMembersByProjectId: Map<String, List<ProjectMemberItem>> = emptyMap(),
+  val projectRolesByProjectId: Map<String, List<ProjectRoleItem>> = emptyMap(),
 )
 
 class DocsAndMeetingsViewModel(
@@ -117,7 +121,24 @@ class DocsAndMeetingsViewModel(
           peopleRepository.observePeople(companyId),
           repository.observeDocuments(companyId),
           repository.observeMeetings(companyId),
-        ) { cal, projects, people, docs, meetings ->
+          projectRepository.observeAllProjectMembersByProject(companyId),
+          projectRepository.observeAllProjectRolesByProject(companyId),
+        ) { values ->
+          @Suppress("UNCHECKED_CAST")
+          val cal = values[0] as com.example.core.model.CompanyCalendar?
+          @Suppress("UNCHECKED_CAST")
+          val projects = values[1] as List<ProjectItem>
+          @Suppress("UNCHECKED_CAST")
+          val people = values[2] as List<PersonItem>
+          @Suppress("UNCHECKED_CAST")
+          val docs = values[3] as List<DocumentItem>
+          @Suppress("UNCHECKED_CAST")
+          val meetings = values[4] as List<MeetingItem>
+          @Suppress("UNCHECKED_CAST")
+          val membersByProject = values[5] as Map<String, List<ProjectMemberItem>>
+          @Suppress("UNCHECKED_CAST")
+          val rolesByProject = values[6] as Map<String, List<ProjectRoleItem>>
+
           DocsMeetingsWorkspaceState(
             context = session.context,
             calendarSystem = cal?.calendarSystem ?: session.context.defaultCalendar,
@@ -125,6 +146,8 @@ class DocsAndMeetingsViewModel(
             people = people,
             documents = docs,
             meetings = meetings,
+            projectMembersByProjectId = membersByProject,
+            projectRolesByProjectId = rolesByProject,
           ) as DocsMeetingsWorkspaceState?
         }.catch { emit(null) }
       }

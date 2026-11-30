@@ -851,5 +851,40 @@ object CompanyDatabaseMigrations {
     }
   }
 
-  val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+  val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+      db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS `project_roles` (
+          `id` TEXT NOT NULL,
+          `project_id` TEXT NOT NULL,
+          `title` TEXT NOT NULL,
+          `created_at` INTEGER NOT NULL,
+          PRIMARY KEY(`id`),
+          FOREIGN KEY(`project_id`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+        )
+        """.trimIndent(),
+      )
+      db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_project_roles_project_id_title` ON `project_roles` (`project_id`, `title`)")
+
+      db.execSQL(
+        """
+        INSERT OR IGNORE INTO `project_roles` (`id`, `project_id`, `title`, `created_at`)
+        SELECT 'role:' || `project_id` || ':' || TRIM(`role_title`),
+               `project_id`,
+               TRIM(`role_title`),
+               MAX(`created_at`)
+        FROM `project_members`
+        WHERE TRIM(`role_title`) != ''
+        GROUP BY `project_id`, TRIM(`role_title`)
+        """.trimIndent(),
+      )
+
+      db.execSQL(
+        "ALTER TABLE `task_assignees` ADD COLUMN `project_role_title` TEXT NOT NULL DEFAULT ''",
+      )
+    }
+  }
+
+  val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 }

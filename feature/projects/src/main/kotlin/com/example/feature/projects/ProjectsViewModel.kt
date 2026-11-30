@@ -20,6 +20,7 @@ import com.example.core.model.HolidayItem
 import com.example.core.model.PersonWorkloadSummary
 import com.example.core.model.ProjectDetailBundle
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
 import com.example.core.model.ProjectPriority
 import com.example.core.model.ProjectStatus
 import com.example.core.model.TaskAssigneeRole
@@ -59,6 +60,7 @@ data class ProjectsPortfolioState(
   val defaultCalendarId: String?,
   val holidays: List<HolidayItem>,
   val workSchedules: List<WorkScheduleDay>,
+  val projectMembersByProjectId: Map<String, List<ProjectMemberItem>> = emptyMap(),
 )
 
 class ProjectsViewModel(
@@ -121,13 +123,18 @@ class ProjectsViewModel(
             }
           }
 
-        combine(
+        val projectsAndMembersFlow = combine(
           projectRepository.observeProjects(companyId),
+          projectRepository.observeAllProjectMembersByProject(companyId),
+        ) { projects, membersMap -> projects to membersMap }
+
+        combine(
+          projectsAndMembersFlow,
           projectRepository.observeAllTasks(companyId),
           projectRepository.observeKnownPeopleNames(companyId),
           projectRepository.observeCompanyWorkload(companyId),
           calFlow,
-        ) { projects, tasks, people, workload, calTriple ->
+        ) { (projects, membersMap), tasks, people, workload, calTriple ->
           ProjectsPortfolioState(
             context = session.context,
             calendarSystem = calTriple.first?.calendarSystem ?: session.context.defaultCalendar,
@@ -138,6 +145,7 @@ class ProjectsViewModel(
             defaultCalendarId = calTriple.first?.id,
             holidays = calTriple.second,
             workSchedules = calTriple.third,
+            projectMembersByProjectId = membersMap,
           ) as ProjectsPortfolioState?
         }.catch { emit(null) }
       }
@@ -241,10 +249,48 @@ class ProjectsViewModel(
     }
   }
 
-  fun addProjectMember(companyId: String, projectId: String, name: String, role: String, allocation: Int) {
+  fun addProjectMember(
+    companyId: String,
+    projectId: String,
+    name: String,
+    role: String,
+    allocation: Int,
+  ) {
     viewModelScope.launch {
       when (val res = projectRepository.addProjectMember(companyId, projectId, name, role, allocation)) {
-        is AppResult.Success -> _feedbackMessage.value = "عضو پروژه اضافه شد"
+        is AppResult.Success -> _feedbackMessage.value = "عضو پروژه و نقش او ثبت شد"
+        is AppResult.Error -> _feedbackMessage.value = res.message
+      }
+    }
+  }
+
+  fun updateProjectMember(
+    companyId: String,
+    memberId: String,
+    role: String,
+    allocation: Int,
+  ) {
+    viewModelScope.launch {
+      when (val res = projectRepository.updateProjectMember(companyId, memberId, role, allocation)) {
+        is AppResult.Success -> _feedbackMessage.value = "نقش و درصد تخصیص عضو به‌روزرسانی شد"
+        is AppResult.Error -> _feedbackMessage.value = res.message
+      }
+    }
+  }
+
+  fun saveProjectRole(companyId: String, projectId: String, title: String) {
+    viewModelScope.launch {
+      when (val res = projectRepository.saveProjectRole(companyId, projectId, title)) {
+        is AppResult.Success -> _feedbackMessage.value = "نقش «${res.data.title}» برای پروژه ثبت شد"
+        is AppResult.Error -> _feedbackMessage.value = res.message
+      }
+    }
+  }
+
+  fun deleteProjectRole(companyId: String, roleId: String) {
+    viewModelScope.launch {
+      when (val res = projectRepository.deleteProjectRole(companyId, roleId)) {
+        is AppResult.Success -> _feedbackMessage.value = "نقش از فهرست نقش‌های پروژه حذف شد"
         is AppResult.Error -> _feedbackMessage.value = res.message
       }
     }
@@ -349,9 +395,15 @@ class ProjectsViewModel(
     }
   }
 
-  fun addTaskAssignee(companyId: String, taskId: String, name: String, role: TaskAssigneeRole) {
+  fun addTaskAssignee(
+    companyId: String,
+    taskId: String,
+    name: String,
+    role: TaskAssigneeRole,
+    projectRoleTitle: String = "",
+  ) {
     viewModelScope.launch {
-      when (val res = projectRepository.addTaskAssignee(companyId, taskId, name, role)) {
+      when (val res = projectRepository.addTaskAssignee(companyId, taskId, name, role, projectRoleTitle)) {
         is AppResult.Success -> _feedbackMessage.value = "مجری/همکار به وظیفه اضافه شد"
         is AppResult.Error -> _feedbackMessage.value = res.message
       }

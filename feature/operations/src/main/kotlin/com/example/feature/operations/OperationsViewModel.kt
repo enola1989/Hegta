@@ -27,6 +27,7 @@ import com.example.core.model.ObjectiveDetailBundle
 import com.example.core.model.ObjectiveItem
 import com.example.core.model.PersonItem
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
 import com.example.core.model.ReportType
 import com.example.core.model.RiskItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,6 +63,7 @@ data class OperationsWorkspaceState(
   val correctiveActions: List<CorrectiveActionItem>,
   val projects: List<ProjectItem>,
   val people: List<PersonItem>,
+  val projectMembersByProjectId: Map<String, List<ProjectMemberItem>> = emptyMap(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -118,6 +120,7 @@ class OperationsViewModel(
             strategyAndRiskRepository.observeAllCorrectiveActions(cid),
             projectRepository.observeProjects(cid),
             peopleAndAssetsRepository.observePeople(cid),
+            projectRepository.observeAllProjectMembersByProject(cid),
           ) { values ->
             @Suppress("UNCHECKED_CAST")
             val cal = values[0] as com.example.core.model.CompanyCalendar?
@@ -133,6 +136,8 @@ class OperationsViewModel(
             val projects = (values[5] as List<ProjectItem>).filter { !it.isTemplate }
             @Suppress("UNCHECKED_CAST")
             val people = values[6] as List<PersonItem>
+            @Suppress("UNCHECKED_CAST")
+            val projectMembersByProjectId = values[7] as Map<String, List<ProjectMemberItem>>
 
             OperationsWorkspaceState(
               companyId = cid,
@@ -144,6 +149,7 @@ class OperationsViewModel(
               correctiveActions = actions,
               projects = projects,
               people = people,
+              projectMembersByProjectId = projectMembersByProjectId,
             ) as OperationsWorkspaceState?
           }.catch { emit(null) }
         }

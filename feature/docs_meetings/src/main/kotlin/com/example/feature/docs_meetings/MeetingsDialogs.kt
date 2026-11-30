@@ -36,6 +36,8 @@ import com.example.core.model.MeetingItem
 import com.example.core.model.MeetingStatus
 import com.example.core.model.PersonItem
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
+import com.example.core.model.ProjectRoleItem
 import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -45,6 +47,7 @@ fun MeetingEditorDialog(
   calendarSystem: CalendarSystemType,
   projects: List<ProjectItem>,
   people: List<PersonItem>,
+  projectMembersByProjectId: Map<String, List<ProjectMemberItem>> = emptyMap(),
   onDismiss: () -> Unit,
   onSave: (SaveMeetingInput) -> Unit,
 ) {
@@ -113,6 +116,34 @@ fun MeetingEditorDialog(
           modifier = Modifier.fillMaxWidth().testTag("meeting_location_input"),
         )
 
+        val scopedMembers = projectId?.let { projectMembersByProjectId[it] }.orEmpty()
+        if (scopedMembers.isNotEmpty()) {
+          Text(
+            text = "برگزارکننده از اعضای همین پروژه:",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+          ) {
+            scopedMembers.forEach { member ->
+              val matchedPerson = people.firstOrNull {
+                (member.personId != null && it.id == member.personId) ||
+                  it.fullName.equals(member.memberLabel, ignoreCase = true)
+              }
+              val roleSuffix = member.roleTitle.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+              FilterChip(
+                selected = organizerLabel.trim().equals(member.memberLabel, ignoreCase = true),
+                onClick = {
+                  organizerPersonId = matchedPerson?.id
+                  organizerLabel = member.memberLabel
+                },
+                label = { Text("${member.memberLabel}$roleSuffix") },
+              )
+            }
+          }
+        }
         if (people.isNotEmpty()) {
           Text("برگزارکننده از افراد شرکت", style = MaterialTheme.typography.labelMedium)
           FlowRow(
@@ -236,6 +267,8 @@ fun MeetingEditorDialog(
 @Composable
 fun MeetingAttendeeDialog(
   people: List<PersonItem>,
+  projectMembers: List<ProjectMemberItem> = emptyList(),
+  projectRoles: List<ProjectRoleItem> = emptyList(),
   onDismiss: () -> Unit,
   onSave: (personId: String?, attendeeLabel: String, roleTitle: String, status: AttendanceStatus) -> Unit,
 ) {
@@ -254,6 +287,36 @@ fun MeetingAttendeeDialog(
           .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(RayaSpacing.sm),
       ) {
+        if (projectMembers.isNotEmpty()) {
+          Text(
+            text = "انتخاب از اعضای همین پروژه:",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+          ) {
+            projectMembers.forEach { member ->
+              val matchedPerson = people.firstOrNull {
+                (member.personId != null && it.id == member.personId) ||
+                  it.fullName.equals(member.memberLabel, ignoreCase = true)
+              }
+              val roleSuffix = member.roleTitle.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+              FilterChip(
+                selected = attendeeLabel.trim().equals(member.memberLabel, ignoreCase = true),
+                onClick = {
+                  selectedPersonId = matchedPerson?.id
+                  attendeeLabel = member.memberLabel
+                  if (member.roleTitle.isNotBlank()) {
+                    roleTitle = member.roleTitle
+                  }
+                },
+                label = { Text("${member.memberLabel}$roleSuffix") },
+              )
+            }
+          }
+        }
         if (people.isNotEmpty()) {
           Text("انتخاب از پرسنل شرکت", style = MaterialTheme.typography.labelMedium)
           FlowRow(
@@ -288,6 +351,21 @@ fun MeetingAttendeeDialog(
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("attendee_name_input"),
         )
+        if (projectRoles.isNotEmpty()) {
+          Text("انتخاب از نقش‌های ثبت‌شده پروژه:", style = MaterialTheme.typography.labelSmall)
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+          ) {
+            projectRoles.forEach { role ->
+              FilterChip(
+                selected = roleTitle.trim().equals(role.title, ignoreCase = true),
+                onClick = { roleTitle = role.title },
+                label = { Text(role.title) },
+              )
+            }
+          }
+        }
         OutlinedTextField(
           value = roleTitle,
           onValueChange = { roleTitle = it },
@@ -329,6 +407,7 @@ fun MeetingDecisionDialog(
   initial: MeetingDecisionItem?,
   calendarSystem: CalendarSystemType,
   people: List<PersonItem>,
+  projectMembers: List<ProjectMemberItem> = emptyList(),
   onDismiss: () -> Unit,
   onSave: (SaveMeetingDecisionInput) -> Unit,
 ) {
@@ -366,6 +445,33 @@ fun MeetingDecisionDialog(
           modifier = Modifier.fillMaxWidth().testTag("decision_action_title_input"),
         )
 
+        if (projectMembers.isNotEmpty()) {
+          Text(
+            text = "مسئول پیگیری از اعضای همین پروژه:",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+          ) {
+            projectMembers.forEach { member ->
+              val matchedPerson = people.firstOrNull {
+                (member.personId != null && it.id == member.personId) ||
+                  it.fullName.equals(member.memberLabel, ignoreCase = true)
+              }
+              val roleSuffix = member.roleTitle.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+              FilterChip(
+                selected = responsibleLabel.trim().equals(member.memberLabel, ignoreCase = true),
+                onClick = {
+                  responsiblePersonId = matchedPerson?.id
+                  responsibleLabel = member.memberLabel
+                },
+                label = { Text("${member.memberLabel}$roleSuffix") },
+              )
+            }
+          }
+        }
         if (people.isNotEmpty()) {
           Text("مسئول پیگیری از پرسنل", style = MaterialTheme.typography.labelMedium)
           FlowRow(

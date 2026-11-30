@@ -48,10 +48,31 @@ interface ProjectMemberDao {
   @Query("SELECT * FROM project_members WHERE project_id = :projectId")
   suspend fun getByProject(projectId: String): List<ProjectMemberEntity>
 
+  @Query("SELECT * FROM project_members WHERE id = :id LIMIT 1")
+  suspend fun getById(id: String): ProjectMemberEntity?
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsert(entity: ProjectMemberEntity)
 
   @Query("DELETE FROM project_members WHERE id = :id")
+  suspend fun deleteById(id: String)
+}
+
+@Dao
+interface ProjectRoleDao {
+  @Query("SELECT * FROM project_roles WHERE project_id = :projectId ORDER BY title ASC")
+  fun observeByProject(projectId: String): Flow<List<ProjectRoleEntity>>
+
+  @Query("SELECT * FROM project_roles ORDER BY title ASC")
+  fun observeAll(): Flow<List<ProjectRoleEntity>>
+
+  @Query("SELECT * FROM project_roles WHERE project_id = :projectId ORDER BY title ASC")
+  suspend fun getByProject(projectId: String): List<ProjectRoleEntity>
+
+  @Insert(onConflict = OnConflictStrategy.IGNORE)
+  suspend fun insertIgnore(entity: ProjectRoleEntity)
+
+  @Query("DELETE FROM project_roles WHERE id = :id")
   suspend fun deleteById(id: String)
 }
 

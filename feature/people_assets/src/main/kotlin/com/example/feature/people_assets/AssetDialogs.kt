@@ -37,6 +37,7 @@ import com.example.core.model.MaintenanceRecordType
 import com.example.core.model.MaintenanceStatus
 import com.example.core.model.PersonItem
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
 import com.example.core.model.TaskItem
 import java.time.LocalDate
 
@@ -288,6 +289,7 @@ fun AssignAssetDialog(
   tasks: List<TaskItem>,
   people: List<PersonItem>,
   calendarSystem: CalendarSystemType,
+  projectMembersByProjectId: Map<String, List<ProjectMemberItem>> = emptyMap(),
   onDismiss: () -> Unit,
   onConfirm: (AssignAssetInput) -> Unit,
 ) {
@@ -364,6 +366,31 @@ fun AssignAssetDialog(
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("assign_person_input"),
         )
+        val scopedMembers = selectedProjectId?.let { projectMembersByProjectId[it] }.orEmpty()
+        if (scopedMembers.isNotEmpty()) {
+          Text(
+            text = "انتخاب تحویل‌گیرنده از اعضای همین پروژه:",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs)) {
+            scopedMembers.forEach { member ->
+              val matchedPerson = people.firstOrNull {
+                (member.personId != null && it.id == member.personId) ||
+                  it.fullName.equals(member.memberLabel, ignoreCase = true)
+              }
+              val roleSuffix = member.roleTitle.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+              FilterChip(
+                selected = personLabel.trim().equals(member.memberLabel, ignoreCase = true),
+                onClick = {
+                  selectedPersonId = matchedPerson?.id
+                  personLabel = member.memberLabel
+                },
+                label = { Text("${member.memberLabel}$roleSuffix") },
+              )
+            }
+          }
+        }
         if (people.isNotEmpty()) {
           FlowRow(horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs)) {
             people.take(5).forEach { person ->

@@ -1,10 +1,14 @@
 package com.example.feature.projects
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,11 +26,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.PrecisionManufacturing
@@ -35,6 +43,7 @@ import androidx.compose.material.icons.outlined.ViewKanban
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -76,6 +85,7 @@ import com.example.core.designsystem.formatAppDigits
 import com.example.core.model.CalendarSystemType
 import com.example.core.model.PhaseItem
 import com.example.core.model.ProjectDetailBundle
+import com.example.core.model.ProjectMemberItem
 import com.example.core.model.TaskAssigneeRole
 import com.example.core.model.TaskDependencyType
 import com.example.core.model.TaskDetailBundle
@@ -84,6 +94,7 @@ import com.example.core.model.TaskStatusCode
 import com.example.core.model.WorkPackageItem
 import java.time.LocalDate
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProjectOverviewTab(
   bundle: ProjectDetailBundle,
@@ -96,6 +107,9 @@ fun ProjectOverviewTab(
   onDeleteWorkPackage: (String) -> Unit,
   onAddMember: (name: String, role: String, allocation: Int) -> Unit,
   onRemoveMember: (String) -> Unit,
+  onUpdateMember: (memberId: String, role: String, allocation: Int) -> Unit = { _, _, _ -> },
+  onSaveRole: (title: String) -> Unit = {},
+  onDeleteRole: (roleId: String) -> Unit = {},
 ) {
   val numeralMode = LocalNumeralMode.current
   val project = bundle.project
@@ -111,9 +125,12 @@ fun ProjectOverviewTab(
   var editingPhase by remember { mutableStateOf<PhaseItem?>(null) }
   var wpTargetPhaseId by rememberSaveable { mutableStateOf<String?>(null) }
   var editingWp by remember { mutableStateOf<WorkPackageItem?>(null) }
+  var expandedPhaseIds by rememberSaveable(project.id) { mutableStateOf(setOf<String>()) }
+  var editingMember by remember { mutableStateOf<ProjectMemberItem?>(null) }
 
   var newMemberName by rememberSaveable(project.id) { mutableStateOf("") }
   var newMemberRole by rememberSaveable(project.id) { mutableStateOf("") }
+  var newRoleTitle by rememberSaveable(project.id) { mutableStateOf("") }
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
@@ -176,6 +193,14 @@ fun ProjectOverviewTab(
             bundle.phases.forEach { phase ->
               val phaseWps = bundle.workPackages.filter { it.phaseId == phase.id }
               val (pBg, pFg) = projectStatusColors(phase.status)
+              val isExpanded = phase.id in expandedPhaseIds
+              val togglePhaseExpand = {
+                expandedPhaseIds = if (isExpanded) {
+                  expandedPhaseIds - phase.id
+                } else {
+                  expandedPhaseIds + phase.id
+                }
+              }
               RayaCard(
                 accentColor = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().testTag("phase_card_${phase.title}"),
@@ -185,7 +210,10 @@ fun ProjectOverviewTab(
                   verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                   Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clickable(onClick = togglePhaseExpand)
+                      .testTag("phase_header_${phase.title}"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
@@ -193,7 +221,7 @@ fun ProjectOverviewTab(
                       Text(phase.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                       Text(
                         text = formatAppDigits(
-                          "وزن: ${phase.weight} • پیشرفت: ${formatPercent(phase.progressPercent)} • " +
+                          "وزن: ${phase.weight} • پیشرفت: ${formatPercent(phase.progressPercent)} • ${phaseWps.size} بسته کاری • " +
                             "${JalaliCalendarConverter.formatIsoDate(phase.startDateIso, calendarSystem, numeralMode, false)} تا " +
                             JalaliCalendarConverter.formatIsoDate(phase.endDateIso, calendarSystem, numeralMode, false),
                         ),
@@ -209,6 +237,15 @@ fun ProjectOverviewTab(
                       IconButton(onClick = { onDeletePhase(phase.id) }, modifier = Modifier.minimumInteractiveComponentSize()) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = "حذف فاز", tint = RayaColors.StatusDanger)
                       }
+                      IconButton(
+                        onClick = togglePhaseExpand,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("phase_expand_toggle_${phase.title}"),
+                      ) {
+                        Icon(
+                          imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                          contentDescription = if (isExpanded) "بستن فاز" else "باز کردن فاز",
+                        )
+                      }
                     }
                   }
                   LinearProgressIndicator(
@@ -216,45 +253,77 @@ fun ProjectOverviewTab(
                     modifier = Modifier.fillMaxWidth().height(6.dp),
                   )
 
-                  // Work Packages inside this phase
-                  phaseWps.forEach { wp ->
-                    Surface(
-                      color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                      shape = MaterialTheme.shapes.small,
-                      modifier = Modifier.fillMaxWidth(),
+                  AnimatedVisibility(visible = isExpanded) {
+                    Column(
+                      modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                      verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                      Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = RayaSpacing.sm, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                      ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                          Text("بسته کاری: ${wp.title}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                          Text(
-                            text = formatAppDigits("وزن: ${wp.weight} • پیشرفت: ${formatPercent(wp.progressPercent)}"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                          )
-                        }
-                        Row {
-                          IconButton(onClick = { editingWp = wp }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                            Icon(Icons.Outlined.Edit, contentDescription = "ویرایش بسته کاری", modifier = Modifier.size(18.dp))
-                          }
-                          IconButton(onClick = { onDeleteWorkPackage(wp.id) }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "حذف بسته کاری", tint = RayaColors.StatusDanger, modifier = Modifier.size(18.dp))
+                      if (phase.ownerLabel.isNotBlank()) {
+                        Text(
+                          text = "مسئول فاز: ${phase.ownerLabel}",
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.primary,
+                        )
+                      }
+                      if (phase.description.isNotBlank()) {
+                        Text(
+                          text = phase.description,
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                      }
+
+                      if (phaseWps.isEmpty()) {
+                        Text(
+                          text = "بسته کاری در این فاز ثبت نشده است.",
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                      } else {
+                        phaseWps.forEach { wp ->
+                          Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth(),
+                          ) {
+                            Row(
+                              modifier = Modifier.fillMaxWidth().padding(horizontal = RayaSpacing.sm, vertical = 6.dp),
+                              horizontalArrangement = Arrangement.SpaceBetween,
+                              verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                              Column(modifier = Modifier.weight(1f)) {
+                                Text("بسته کاری: ${wp.title}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(
+                                  text = formatAppDigits(
+                                    "وزن: ${wp.weight} • پیشرفت: ${formatPercent(wp.progressPercent)}" +
+                                      if (wp.ownerLabel.isNotBlank()) " • مسئول: ${wp.ownerLabel}" else "",
+                                  ),
+                                  style = MaterialTheme.typography.bodySmall,
+                                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                              }
+                              Row {
+                                IconButton(onClick = { editingWp = wp }, modifier = Modifier.minimumInteractiveComponentSize()) {
+                                  Icon(Icons.Outlined.Edit, contentDescription = "ویرایش بسته کاری", modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(onClick = { onDeleteWorkPackage(wp.id) }, modifier = Modifier.minimumInteractiveComponentSize()) {
+                                  Icon(Icons.Outlined.DeleteOutline, contentDescription = "حذف بسته کاری", tint = RayaColors.StatusDanger, modifier = Modifier.size(18.dp))
+                                }
+                              }
+                            }
                           }
                         }
                       }
-                    }
-                  }
 
-                  OutlinedButton(
-                    onClick = { wpTargetPhaseId = phase.id },
-                    modifier = Modifier.minimumInteractiveComponentSize().testTag("add_wp_button_${phase.title}"),
-                  ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("افزودن بسته کاری به این فاز")
+                      OutlinedButton(
+                        onClick = { wpTargetPhaseId = phase.id },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("add_wp_button_${phase.title}"),
+                      ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("افزودن بسته کاری به این فاز")
+                      }
+                    }
                   }
                 }
               }
@@ -264,7 +333,7 @@ fun ProjectOverviewTab(
       }
     }
 
-    // Project Members section
+    // Project Members & Registered Roles section
     item {
       RayaCard {
         Column(
@@ -274,8 +343,73 @@ fun ProjectOverviewTab(
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Group, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(6.dp))
-            Text("اعضای پروژه (${formatAppDigits(bundle.members.size.toString())})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("اعضا و نقش‌های پروژه (${formatAppDigits(bundle.members.size.toString())})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
           }
+          HorizontalDivider()
+
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Badge, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
+            Spacer(Modifier.width(4.dp))
+            Text(
+              text = formatAppDigits("نقش‌های ثبت‌شده در این پروژه (${bundle.roles.size})"),
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
+          if (bundle.roles.isEmpty()) {
+            Text(
+              text = "با افزودن عضو یا ثبت مستقیم نقش، نقش‌های مجاز این پروژه برای انتخاب ذخیره می‌شوند.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          } else {
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              bundle.roles.forEach { role ->
+                FilterChip(
+                  selected = newMemberRole.trim().equals(role.title, ignoreCase = true),
+                  onClick = { newMemberRole = role.title },
+                  label = { Text(role.title) },
+                  trailingIcon = {
+                    IconButton(
+                      onClick = { onDeleteRole(role.id) },
+                      modifier = Modifier.size(20.dp).testTag("delete_role_${role.title}"),
+                    ) {
+                      Icon(Icons.Outlined.Close, contentDescription = "حذف نقش ${role.title}", modifier = Modifier.size(14.dp))
+                    }
+                  },
+                  modifier = Modifier.testTag("registered_role_chip_${role.title}"),
+                )
+              }
+            }
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            OutlinedTextField(
+              value = newRoleTitle,
+              onValueChange = { newRoleTitle = it },
+              label = { Text("تعریف نقش جدید برای پروژه") },
+              singleLine = true,
+              modifier = Modifier.weight(1f).testTag("new_project_role_input"),
+            )
+            OutlinedButton(
+              onClick = {
+                if (newRoleTitle.isNotBlank()) {
+                  onSaveRole(newRoleTitle)
+                  newRoleTitle = ""
+                }
+              },
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("add_project_role_button"),
+            ) {
+              Text("ثبت نقش")
+            }
+          }
+
           HorizontalDivider()
           bundle.members.forEach { member ->
             Row(
@@ -286,12 +420,59 @@ fun ProjectOverviewTab(
               Text(
                 text = formatAppDigits("${member.memberLabel} — ${member.roleTitle} (${member.allocationPercent}%)"),
                 style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
               )
-              IconButton(onClick = { onRemoveMember(member.id) }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                Icon(Icons.Outlined.DeleteOutline, contentDescription = "حذف عضو", tint = RayaColors.StatusDanger)
+              Row {
+                IconButton(
+                  onClick = { editingMember = member },
+                  modifier = Modifier.minimumInteractiveComponentSize().testTag("edit_member_${member.memberLabel}"),
+                ) {
+                  Icon(Icons.Outlined.Edit, contentDescription = "ویرایش نقش عضو")
+                }
+                IconButton(onClick = { onRemoveMember(member.id) }, modifier = Modifier.minimumInteractiveComponentSize()) {
+                  Icon(Icons.Outlined.DeleteOutline, contentDescription = "حذف عضو", tint = RayaColors.StatusDanger)
+                }
               }
             }
           }
+
+          val candidateOrgPeople = knownPeople.filter { orgPerson ->
+            bundle.members.none { it.memberLabel.equals(orgPerson, ignoreCase = true) }
+          }
+          if (candidateOrgPeople.isNotEmpty()) {
+            Text("انتخاب سریع از افراد سازمان:", style = MaterialTheme.typography.labelSmall)
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              candidateOrgPeople.take(10).forEach { person ->
+                FilterChip(
+                  selected = newMemberName.trim().equals(person, ignoreCase = true),
+                  onClick = { newMemberName = person },
+                  label = { Text(person) },
+                  modifier = Modifier.testTag("org_person_chip_$person"),
+                )
+              }
+            }
+          }
+
+          if (bundle.roles.isNotEmpty()) {
+            Text("انتخاب سریع نقش از فهرست پروژه:", style = MaterialTheme.typography.labelSmall)
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              bundle.roles.forEach { role ->
+                FilterChip(
+                  selected = newMemberRole.trim().equals(role.title, ignoreCase = true),
+                  onClick = { newMemberRole = role.title },
+                  label = { Text(role.title) },
+                  modifier = Modifier.testTag("member_role_pick_${role.title}"),
+                )
+              }
+            }
+          }
+
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
@@ -302,14 +483,14 @@ fun ProjectOverviewTab(
               onValueChange = { newMemberName = it },
               label = { Text("نام عضو") },
               singleLine = true,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(1f).testTag("member_name_input"),
             )
             OutlinedTextField(
               value = newMemberRole,
               onValueChange = { newMemberRole = it },
               label = { Text("نقش در پروژه") },
               singleLine = true,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(1f).testTag("member_role_input"),
             )
             Button(
               onClick = {
@@ -319,7 +500,7 @@ fun ProjectOverviewTab(
                   newMemberRole = ""
                 }
               },
-              modifier = Modifier.minimumInteractiveComponentSize(),
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("add_member_button"),
             ) {
               Text("افزودن")
             }
@@ -448,6 +629,7 @@ fun ProjectOverviewTab(
       existingPhases = bundle.phases,
       calendarSystem = calendarSystem,
       knownPeople = knownPeople,
+      projectMembers = bundle.members,
       onDismiss = { showPhaseDialog = false; editingPhase = null },
       onSave = { input ->
         onSavePhase(input)
@@ -465,11 +647,25 @@ fun ProjectOverviewTab(
       initial = editingWp,
       calendarSystem = calendarSystem,
       knownPeople = knownPeople,
+      projectMembers = bundle.members,
       onDismiss = { wpTargetPhaseId = null; editingWp = null },
       onSave = { input ->
         onSaveWorkPackage(input)
         wpTargetPhaseId = null
         editingWp = null
+      },
+    )
+  }
+
+  val memberToEdit = editingMember
+  if (memberToEdit != null) {
+    EditProjectMemberDialog(
+      member = memberToEdit,
+      projectRoles = bundle.roles,
+      onDismiss = { editingMember = null },
+      onSave = { roleTitle, allocation ->
+        onUpdateMember(memberToEdit.id, roleTitle, allocation)
+        editingMember = null
       },
     )
   }
@@ -604,6 +800,9 @@ fun ProjectListTab(
           bundle = selectedTaskDetail,
           allProjectTasks = bundle.tasks,
           calendarSystem = calendarSystem,
+          projectMembers = bundle.members,
+          projectRoles = bundle.roles,
+          knownPeople = knownPeople,
           showBackButton = true,
           onBack = { onSelectTask(null) },
           onEditTask = { onEditTask(selectedTaskDetail.task) },
@@ -612,7 +811,7 @@ fun ProjectListTab(
           onSaveDeliverablesAndApproval = { b, e, d, app ->
             taskDetailCallbacks.onSaveDeliverablesAndApproval(selectedTaskDetail.task.id, b, e, d, app)
           },
-          onAddAssignee = { n, r -> taskDetailCallbacks.onAddAssignee(selectedTaskDetail.task.id, n, r) },
+          onAddAssignee = { n, r, pr -> taskDetailCallbacks.onAddAssignee(selectedTaskDetail.task.id, n, r, pr) },
           onRemoveAssignee = taskDetailCallbacks.onRemoveAssignee,
           onSaveSubtask = taskDetailCallbacks.onSaveSubtask,
           onToggleSubtask = taskDetailCallbacks.onToggleSubtask,
@@ -814,7 +1013,7 @@ data class TaskDetailCallbacks(
   val onDeleteTask: (String) -> Unit,
   val onStatusChange: (String, String) -> Unit,
   val onSaveDeliverablesAndApproval: (String, String, String, String, Boolean) -> Unit,
-  val onAddAssignee: (String, String, TaskAssigneeRole) -> Unit,
+  val onAddAssignee: (String, String, TaskAssigneeRole, String) -> Unit,
   val onRemoveAssignee: (String) -> Unit,
   val onSaveSubtask: (SaveSubtaskInput) -> Unit,
   val onToggleSubtask: (String) -> Unit,

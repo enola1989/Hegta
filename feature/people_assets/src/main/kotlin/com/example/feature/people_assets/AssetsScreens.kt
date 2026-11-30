@@ -748,6 +748,7 @@ private fun AssetDetailPane(
       tasks = workspace.allTasks,
       people = workspace.people,
       calendarSystem = calendarSystem,
+      projectMembersByProjectId = workspace.projectMembersByProjectId,
       onDismiss = { showAssignDialog = false },
       onConfirm = { input ->
         onAssign(input)

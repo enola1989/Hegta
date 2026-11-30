@@ -38,7 +38,9 @@ import com.example.core.model.CalendarSystemType
 import com.example.core.model.PhaseItem
 import com.example.core.model.ProgressCalculationMode
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
 import com.example.core.model.ProjectPriority
+import com.example.core.model.ProjectRoleItem
 import com.example.core.model.ProjectStatus
 import com.example.core.model.SubtaskItem
 import com.example.core.model.TaskDependencyType
@@ -49,11 +51,101 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+fun ProjectMemberQuickPicker(
+  projectMembers: List<ProjectMemberItem>,
+  fallbackKnownPeople: List<String>,
+  selectedNames: Set<String>,
+  tagPrefix: String,
+  onSelectName: (String) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var showOrgFallback by rememberSaveable(tagPrefix) { mutableStateOf(false) }
+
+  if (projectMembers.isNotEmpty()) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(
+        text = "انتخاب از اعضای همین پروژه:",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary,
+      )
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        projectMembers.forEach { member ->
+          val isSelected = selectedNames.any { it.equals(member.memberLabel, ignoreCase = true) }
+          val roleSuffix = member.roleTitle.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+          FilterChip(
+            selected = isSelected,
+            onClick = { onSelectName(member.memberLabel) },
+            label = { Text("${member.memberLabel}$roleSuffix") },
+            modifier = Modifier.testTag("${tagPrefix}_${member.memberLabel}"),
+          )
+        }
+      }
+      val nonMemberPeople = fallbackKnownPeople.filter { orgPerson ->
+        projectMembers.none { it.memberLabel.equals(orgPerson, ignoreCase = true) }
+      }
+      if (nonMemberPeople.isNotEmpty()) {
+        TextButton(
+          onClick = { showOrgFallback = !showOrgFallback },
+          modifier = Modifier.testTag("${tagPrefix}_org_toggle"),
+        ) {
+          Text(
+            if (showOrgFallback) "بستن فهرست سایر افراد شرکت"
+            else "نمایش سایر افراد شرکت (${nonMemberPeople.size})",
+          )
+        }
+        if (showOrgFallback) {
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            nonMemberPeople.forEach { person ->
+              val isSelected = selectedNames.any { it.equals(person, ignoreCase = true) }
+              FilterChip(
+                selected = isSelected,
+                onClick = { onSelectName(person) },
+                label = { Text(person) },
+              )
+            }
+          }
+        }
+      }
+    }
+  } else if (fallbackKnownPeople.isNotEmpty()) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(
+        text = "عضو پروژه تعریف نشده؛ انتخاب از افراد سازمان:",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        fallbackKnownPeople.take(8).forEach { person ->
+          val isSelected = selectedNames.any { it.equals(person, ignoreCase = true) }
+          FilterChip(
+            selected = isSelected,
+            onClick = { onSelectName(person) },
+            label = { Text(person) },
+            modifier = Modifier.testTag("${tagPrefix}_$person"),
+          )
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 fun ProjectEditorDialog(
   initial: ProjectItem?,
   calendarSystem: CalendarSystemType,
   defaultCalendarId: String?,
   knownPeople: List<String>,
+  projectMembers: List<ProjectMemberItem> = emptyList(),
   onDismiss: () -> Unit,
   onSave: (SaveProjectInput) -> Unit,
 ) {
@@ -111,17 +203,13 @@ fun ProjectEditorDialog(
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("project_manager_input"),
         )
-        if (knownPeople.isNotEmpty()) {
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs)) {
-            knownPeople.take(5).forEach { person ->
-              FilterChip(
-                selected = manager == person,
-                onClick = { manager = person },
-                label = { Text(person) },
-              )
-            }
-          }
-        }
+        ProjectMemberQuickPicker(
+          projectMembers = projectMembers,
+          fallbackKnownPeople = knownPeople,
+          selectedNames = setOf(manager.trim()).filter { it.isNotEmpty() }.toSet(),
+          tagPrefix = "project_manager_member",
+          onSelectName = { manager = it },
+        )
         RayaDateField(
           label = "تاریخ شروع",
           isoDate = startDate,
@@ -234,6 +322,7 @@ fun PhaseEditorDialog(
   existingPhases: List<PhaseItem>,
   calendarSystem: CalendarSystemType,
   knownPeople: List<String>,
+  projectMembers: List<ProjectMemberItem> = emptyList(),
   onDismiss: () -> Unit,
   onSave: (SavePhaseInput) -> Unit,
 ) {
@@ -269,15 +358,15 @@ fun PhaseEditorDialog(
           onValueChange = { owner = it },
           label = { Text("مسئول فاز") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().testTag("phase_owner_input"),
         )
-        if (knownPeople.isNotEmpty()) {
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs)) {
-            knownPeople.take(4).forEach { person ->
-              FilterChip(selected = owner == person, onClick = { owner = person }, label = { Text(person) })
-            }
-          }
-        }
+        ProjectMemberQuickPicker(
+          projectMembers = projectMembers,
+          fallbackKnownPeople = knownPeople,
+          selectedNames = setOf(owner.trim()).filter { it.isNotEmpty() }.toSet(),
+          tagPrefix = "phase_owner_member",
+          onSelectName = { owner = it },
+        )
         OutlinedTextField(
           value = weightText,
           onValueChange = { weightText = it },
@@ -358,6 +447,7 @@ fun WorkPackageEditorDialog(
   initial: WorkPackageItem?,
   calendarSystem: CalendarSystemType,
   knownPeople: List<String>,
+  projectMembers: List<ProjectMemberItem> = emptyList(),
   onDismiss: () -> Unit,
   onSave: (SaveWorkPackageInput) -> Unit,
 ) {
@@ -390,15 +480,15 @@ fun WorkPackageEditorDialog(
           onValueChange = { owner = it },
           label = { Text("مسئول بسته کاری") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().testTag("wp_owner_input"),
         )
-        if (knownPeople.isNotEmpty()) {
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs)) {
-            knownPeople.take(4).forEach { p ->
-              FilterChip(selected = owner == p, onClick = { owner = p }, label = { Text(p) })
-            }
-          }
-        }
+        ProjectMemberQuickPicker(
+          projectMembers = projectMembers,
+          fallbackKnownPeople = knownPeople,
+          selectedNames = setOf(owner.trim()).filter { it.isNotEmpty() }.toSet(),
+          tagPrefix = "wp_owner_member",
+          onSelectName = { owner = it },
+        )
         OutlinedTextField(
           value = weightText,
           onValueChange = { weightText = it },
@@ -462,6 +552,7 @@ fun TaskEditorDialog(
   workPackages: List<WorkPackageItem>,
   calendarSystem: CalendarSystemType,
   knownPeople: List<String>,
+  projectMembers: List<ProjectMemberItem> = emptyList(),
   onDismiss: () -> Unit,
   onSave: (SaveTaskInput) -> Unit,
 ) {
@@ -551,34 +642,47 @@ fun TaskEditorDialog(
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("task_accountable_input"),
         )
+        ProjectMemberQuickPicker(
+          projectMembers = projectMembers,
+          fallbackKnownPeople = knownPeople,
+          selectedNames = setOf(accountable.trim()).filter { it.isNotEmpty() }.toSet(),
+          tagPrefix = "task_accountable_member",
+          onSelectName = { accountable = it },
+        )
         OutlinedTextField(
           value = executorsText,
           onValueChange = { executorsText = it },
           label = { Text("مجریان متعدد (با ویرگول جدا کنید)") },
           modifier = Modifier.fillMaxWidth().testTag("task_executors_input"),
         )
-        if (knownPeople.isNotEmpty()) {
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs)) {
-            knownPeople.take(5).forEach { person ->
-              FilterChip(
-                selected = false,
-                onClick = {
-                  val current = executorsText.split("،", ",").map { it.trim() }.filter { it.isNotEmpty() }
-                  if (person !in current) {
-                    executorsText = (current + person).joinToString("، ")
-                  }
-                },
-                label = { Text("+ $person") },
-              )
+        val currentExecutorsList = executorsText.split("،", ",").map { it.trim() }.filter { it.isNotEmpty() }
+        ProjectMemberQuickPicker(
+          projectMembers = projectMembers,
+          fallbackKnownPeople = knownPeople,
+          selectedNames = currentExecutorsList.toSet(),
+          tagPrefix = "task_executor_member",
+          onSelectName = { person ->
+            val updated = if (currentExecutorsList.any { it.equals(person, ignoreCase = true) }) {
+              currentExecutorsList.filterNot { it.equals(person, ignoreCase = true) }
+            } else {
+              currentExecutorsList + person
             }
-          }
-        }
+            executorsText = updated.joinToString("، ")
+          },
+        )
         OutlinedTextField(
           value = reviewer,
           onValueChange = { reviewer = it },
           label = { Text("ناظر / تأییدکننده") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().testTag("task_reviewer_input"),
+        )
+        ProjectMemberQuickPicker(
+          projectMembers = projectMembers,
+          fallbackKnownPeople = knownPeople,
+          selectedNames = setOf(reviewer.trim()).filter { it.isNotEmpty() }.toSet(),
+          tagPrefix = "task_reviewer_member",
+          onSelectName = { reviewer = it },
         )
         RayaDateField("تاریخ شروع", startDate, calendarSystem, { startDate = it })
         RayaDateField("مهلت انجام", dueDate, calendarSystem, { dueDate = it })
@@ -671,6 +775,8 @@ fun SubtaskEditorDialog(
   parentSubtaskId: String?,
   existingSubtasks: List<SubtaskItem>,
   calendarSystem: CalendarSystemType,
+  projectMembers: List<ProjectMemberItem> = emptyList(),
+  knownPeople: List<String> = emptyList(),
   onDismiss: () -> Unit,
   onSave: (SaveSubtaskInput) -> Unit,
 ) {
@@ -700,7 +806,14 @@ fun SubtaskEditorDialog(
           onValueChange = { assignee = it },
           label = { Text("مجری زیر‌وظیفه") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().testTag("subtask_assignee_input"),
+        )
+        ProjectMemberQuickPicker(
+          projectMembers = projectMembers,
+          fallbackKnownPeople = knownPeople,
+          selectedNames = setOf(assignee.trim()).filter { it.isNotEmpty() }.toSet(),
+          tagPrefix = "subtask_assignee_member",
+          onSelectName = { assignee = it },
         )
         OutlinedTextField(
           value = weightText,
@@ -821,5 +934,73 @@ fun AddDependencyDialog(
       }
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } },
+  )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EditProjectMemberDialog(
+  member: ProjectMemberItem,
+  projectRoles: List<ProjectRoleItem>,
+  onDismiss: () -> Unit,
+  onSave: (roleTitle: String, allocationPercent: Int) -> Unit,
+) {
+  var roleTitle by rememberSaveable(member.id) { mutableStateOf(member.roleTitle) }
+  var allocationText by rememberSaveable(member.id) { mutableStateOf(member.allocationPercent.toString()) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("تغییر نقش «${member.memberLabel}»") },
+    text = {
+      Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(RayaSpacing.sm),
+      ) {
+        if (projectRoles.isNotEmpty()) {
+          Text("انتخاب از نقش‌های ثبت‌شده پروژه:", style = MaterialTheme.typography.labelMedium)
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            projectRoles.forEach { role ->
+              FilterChip(
+                selected = roleTitle.trim().equals(role.title, ignoreCase = true),
+                onClick = { roleTitle = role.title },
+                label = { Text(role.title) },
+                modifier = Modifier.testTag("edit_member_role_chip_${role.title}"),
+              )
+            }
+          }
+        }
+        OutlinedTextField(
+          value = roleTitle,
+          onValueChange = { roleTitle = it },
+          label = { Text("عنوان نقش در پروژه") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("edit_member_role_input"),
+        )
+        OutlinedTextField(
+          value = allocationText,
+          onValueChange = { allocationText = it },
+          label = { Text("درصد تخصیص (۵ تا ۱۰۰)") },
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("edit_member_allocation_input"),
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          onSave(roleTitle, (allocationText.toIntOrNull() ?: member.allocationPercent).coerceIn(5, 100))
+        },
+        modifier = Modifier.testTag("save_edit_member_button"),
+      ) {
+        Text("ذخیره")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("انصراف") }
+    },
   )
 }

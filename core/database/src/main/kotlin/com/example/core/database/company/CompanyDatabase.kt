@@ -15,6 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     ActivityLogEntity::class,
     ProjectEntity::class,
     ProjectMemberEntity::class,
+    ProjectRoleEntity::class,
     PhaseEntity::class,
     WorkPackageEntity::class,
     TaskEntity::class,
@@ -47,7 +48,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     IssueEntity::class,
     CorrectiveActionEntity::class,
   ],
-  version = 5,
+  version = 6,
   exportSchema = true,
 )
 abstract class CompanyDatabase : RoomDatabase() {
@@ -59,6 +60,7 @@ abstract class CompanyDatabase : RoomDatabase() {
 
   abstract fun projectDao(): ProjectDao
   abstract fun projectMemberDao(): ProjectMemberDao
+  abstract fun projectRoleDao(): ProjectRoleDao
   abstract fun phaseDao(): PhaseDao
   abstract fun workPackageDao(): WorkPackageDao
   abstract fun taskDao(): TaskDao
@@ -95,7 +97,7 @@ abstract class CompanyDatabase : RoomDatabase() {
   abstract fun correctiveActionDao(): CorrectiveActionDao
 
   companion object {
-    const val CURRENT_VERSION = 5
+    const val CURRENT_VERSION = 6
 
     val foreignKeyCallback = object : Callback() {
       override fun onOpen(db: SupportSQLiteDatabase) {

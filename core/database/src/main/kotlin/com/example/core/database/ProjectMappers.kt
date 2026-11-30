@@ -3,6 +3,7 @@ package com.example.core.database
 import com.example.core.database.company.PhaseEntity
 import com.example.core.database.company.ProjectEntity
 import com.example.core.database.company.ProjectMemberEntity
+import com.example.core.database.company.ProjectRoleEntity
 import com.example.core.database.company.SubtaskEntity
 import com.example.core.database.company.TaskAssigneeEntity
 import com.example.core.database.company.TaskChecklistEntity
@@ -15,6 +16,7 @@ import com.example.core.model.ProgressCalculationMode
 import com.example.core.model.ProjectItem
 import com.example.core.model.ProjectMemberItem
 import com.example.core.model.ProjectPriority
+import com.example.core.model.ProjectRoleItem
 import com.example.core.model.ProjectStatus
 import com.example.core.model.SubtaskItem
 import com.example.core.model.TaskAssigneeItem
@@ -55,6 +57,13 @@ internal fun ProjectMemberEntity.toDomain(): ProjectMemberItem = ProjectMemberIt
   roleTitle = roleTitle,
   allocationPercent = allocationPercent,
   joinedDateIso = joinedDateIso,
+)
+
+internal fun ProjectRoleEntity.toDomain(): ProjectRoleItem = ProjectRoleItem(
+  id = id,
+  projectId = projectId,
+  title = title,
+  createdAtMs = createdAt,
 )
 
 internal fun PhaseEntity.toDomain(): PhaseItem = PhaseItem(
@@ -152,6 +161,7 @@ internal fun TaskAssigneeEntity.toDomain(): TaskAssigneeItem = TaskAssigneeItem(
   assigneeLabel = assigneeLabel,
   roleType = runCatching { TaskAssigneeRole.valueOf(roleType) }
     .getOrDefault(TaskAssigneeRole.EXECUTOR),
+  projectRoleTitle = projectRoleTitle,
 )
 
 internal fun TaskChecklistEntity.toDomain(): TaskChecklistItem = TaskChecklistItem(

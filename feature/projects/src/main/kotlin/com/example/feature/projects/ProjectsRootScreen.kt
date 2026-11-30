@@ -153,7 +153,7 @@ private fun ProjectWorkspacePane(
       onSaveDeliverablesAndApproval = { tId, b, e, d, app ->
         viewModel.updateTaskDetailsAndApproval(companyId, tId, b, e, d, app)
       },
-      onAddAssignee = { tId, n, r -> viewModel.addTaskAssignee(companyId, tId, n, r) },
+      onAddAssignee = { tId, n, r, pr -> viewModel.addTaskAssignee(companyId, tId, n, r, pr) },
       onRemoveAssignee = { aId -> viewModel.removeTaskAssignee(companyId, aId) },
       onSaveSubtask = { input -> viewModel.saveSubtask(companyId, input) },
       onToggleSubtask = { sId -> viewModel.toggleSubtask(companyId, sId) },
@@ -242,6 +242,9 @@ private fun ProjectWorkspacePane(
           onDeleteWorkPackage = { wpId -> viewModel.deleteWorkPackage(companyId, bundle.project.id, wpId) },
           onAddMember = { n, r, alloc -> viewModel.addProjectMember(companyId, bundle.project.id, n, r, alloc) },
           onRemoveMember = { mId -> viewModel.removeProjectMember(companyId, mId) },
+          onUpdateMember = { mId, r, alloc -> viewModel.updateProjectMember(companyId, mId, r, alloc) },
+          onSaveRole = { title -> viewModel.saveProjectRole(companyId, bundle.project.id, title) },
+          onDeleteRole = { rId -> viewModel.deleteProjectRole(companyId, rId) },
         )
         ProjectViewMode.LIST -> ProjectListTab(
           bundle = bundle,
@@ -298,6 +301,7 @@ private fun ProjectWorkspacePane(
       workPackages = bundle.workPackages,
       calendarSystem = portfolio.calendarSystem,
       knownPeople = portfolio.knownPeople,
+      projectMembers = bundle.members,
       onDismiss = {
         showTaskDialog = false
         editingTask = null

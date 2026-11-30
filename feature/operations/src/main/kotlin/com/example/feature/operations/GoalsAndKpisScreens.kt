@@ -79,8 +79,9 @@ import com.example.core.model.ObjectiveItem
 import com.example.core.model.ObjectiveScope
 import com.example.core.model.ObjectiveStatus
 import com.example.core.model.PersonItem
-import com.example.core.model.ProjectPriority
 import com.example.core.model.ProjectItem
+import com.example.core.model.ProjectMemberItem
+import com.example.core.model.ProjectPriority
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -282,6 +283,7 @@ fun GoalsAndKpisPane(
       initial = editingObjective,
       projects = workspace.projects,
       people = workspace.people,
+      projectMembersByProjectId = workspace.projectMembersByProjectId,
       onDismiss = {
         showObjectiveDialog = false
         editingObjective = null
@@ -297,10 +299,15 @@ fun GoalsAndKpisPane(
 
   if (showKpiDialogForObjectiveId != null || editingKpi != null) {
     val targetObjectiveId = editingKpi?.objectiveId ?: showKpiDialogForObjectiveId!!
+    val targetObjective = workspace.objectives.firstOrNull { it.id == targetObjectiveId }
+    val scopedProjectMembers = targetObjective?.projectId?.let {
+      workspace.projectMembersByProjectId[it]
+    }.orEmpty()
     KpiEditorDialog(
       objectiveId = targetObjectiveId,
       initial = editingKpi,
       people = workspace.people,
+      projectMembers = scopedProjectMembers,
       onDismiss = {
         showKpiDialogForObjectiveId = null
         editingKpi = null
@@ -601,6 +608,7 @@ private fun ObjectiveEditorDialog(
   initial: ObjectiveItem?,
   projects: List<ProjectItem>,
   people: List<PersonItem>,
+  projectMembersByProjectId: Map<String, List<ProjectMemberItem>> = emptyMap(),
   onDismiss: () -> Unit,
   onSave: (SaveObjectiveInput) -> Unit,
 ) {
@@ -651,6 +659,39 @@ private fun ObjectiveEditorDialog(
                 selected = projectId == p.id,
                 onClick = { projectId = p.id },
                 label = { Text(p.name) },
+              )
+            }
+          }
+        }
+        val scopedMembers = if (scope == ObjectiveScope.PROJECT && projectId != null) {
+          projectMembersByProjectId[projectId].orEmpty()
+        } else {
+          emptyList()
+        }
+        if (scopedMembers.isNotEmpty()) {
+          Text(
+            text = "انتخاب از اعضای همین پروژه:",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+          ) {
+            scopedMembers.forEach { member ->
+              val matchedPerson = people.firstOrNull {
+                (member.personId != null && it.id == member.personId) ||
+                  it.fullName.equals(member.memberLabel, ignoreCase = true)
+              }
+              val selected = ownerLabel.trim().equals(member.memberLabel, ignoreCase = true)
+              val roleSuffix = member.roleTitle.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+              FilterChip(
+                selected = selected,
+                onClick = {
+                  ownerPersonId = matchedPerson?.id
+                  ownerLabel = member.memberLabel
+                },
+                label = { Text("${member.memberLabel}$roleSuffix") },
               )
             }
           }
@@ -754,6 +795,7 @@ private fun KpiEditorDialog(
   objectiveId: String,
   initial: KpiItem?,
   people: List<PersonItem>,
+  projectMembers: List<ProjectMemberItem> = emptyList(),
   onDismiss: () -> Unit,
   onSave: (SaveKpiInput) -> Unit,
 ) {
@@ -829,6 +871,33 @@ private fun KpiEditorDialog(
               onClick = { period = p },
               label = { Text(p.persianLabel) },
             )
+          }
+        }
+        if (projectMembers.isNotEmpty()) {
+          Text(
+            text = "انتخاب از اعضای این پروژه:",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(RayaSpacing.xs),
+          ) {
+            projectMembers.forEach { member ->
+              val matchedPerson = people.firstOrNull {
+                (member.personId != null && it.id == member.personId) ||
+                  it.fullName.equals(member.memberLabel, ignoreCase = true)
+              }
+              val roleSuffix = member.roleTitle.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+              FilterChip(
+                selected = ownerLabel.trim().equals(member.memberLabel, ignoreCase = true),
+                onClick = {
+                  ownerPersonId = matchedPerson?.id
+                  ownerLabel = member.memberLabel
+                },
+                label = { Text("${member.memberLabel}$roleSuffix") },
+              )
+            }
           }
         }
         if (people.isNotEmpty()) {

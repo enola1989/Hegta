@@ -79,6 +79,13 @@ data class ProjectMemberItem(
   val joinedDateIso: String,
 )
 
+data class ProjectRoleItem(
+  val id: String,
+  val projectId: String,
+  val title: String,
+  val createdAtMs: Long = 0L,
+)
+
 data class PhaseItem(
   val id: String,
   val projectId: String,
@@ -172,6 +179,7 @@ data class TaskAssigneeItem(
   val personId: String,
   val assigneeLabel: String,
   val roleType: TaskAssigneeRole = TaskAssigneeRole.EXECUTOR,
+  val projectRoleTitle: String = "",
 )
 
 data class TaskChecklistItem(
@@ -197,6 +205,7 @@ data class TaskTimeEntryItem(
 data class ProjectDetailBundle(
   val project: ProjectItem,
   val members: List<ProjectMemberItem>,
+  val roles: List<ProjectRoleItem> = emptyList(),
   val phases: List<PhaseItem>,
   val workPackages: List<WorkPackageItem>,
   val tasks: List<TaskItem>,
